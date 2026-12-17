@@ -41,7 +41,7 @@ export function ActionButtons({
           <Copy className="mr-2 h-4 w-4" /> Copy LaTeX
         </Button>
       )}
-      <Button onClick={onReset} variant="outline" className="flex-1">
+      <Button onClick={onReset} disabled={isConverting} variant="outline" className="flex-1">
         Reset
       </Button>
     </div>

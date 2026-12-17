@@ -1,45 +1,46 @@
-import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import * as util from "node:util";
-import { exec } from "child_process";
-
-const execPromise = util.promisify(exec);
-const writeFilePromise = util.promisify(fs.writeFile);
-
-export async function POST(req: NextRequest) {
-  try {
-    const formData = await req.formData();
-    const file = formData.get("file") as File;
-
-    const appId = process.env.MATHPIX_APP_ID as string;
-    const appKey = process.env.MATHPIX_APP_KEY as string;
-
-    if (!file || !appId || !appKey) {
-      return NextResponse.json(
-        { error: "App ID, App Key, and image file are required" },
-        { status: 400 },
-      );
-    }
-
-    const imagePath = `/tmp/${file.name}`;
-    await writeFilePromise(imagePath, Buffer.from(await file.arrayBuffer()));
-
-    const curlCommand = `curl -X POST https://api.mathpix.com/v3/text \
-      -H 'app_id: ${appId}' \
-      -H 'app_key: ${appKey}' \
-      --form 'file=@${imagePath}' \
-      --form 'options_json="{\\"math_inline_delimiters\\": [\\"$\\", \\"$\\"], \\"rm_spaces\\": true}"'`;
-
-    const { stdout } = await execPromise(curlCommand);
-
-    const response = JSON.parse(stdout);
-
-    return NextResponse.json(response, { status: 200 });
-  } catch (err: unknown) {
-    console.error("Error processing request:", err);
-    return new NextResponse("Internal Server Error", {
-      status: 401,
-      statusText: `Error: ${err}`,
-    });
+export async function POST(req: Request) {
+  const data = await req.formData().catch(() => null);
+  const file = data?.get("file");
+  if (
+    !file ||
+    typeof file === "string" ||
+    !file.type.startsWith("image/") ||
+    !file.size
+  ) {
+    return Response.json({ error: "Select an image" }, { status: 400 });
   }
+
+  const appId = process.env.MATHPIX_APP_ID;
+  const appKey = process.env.MATHPIX_APP_KEY;
+  if (!appId || !appKey) {
+    return Response.json({ error: "Conversion unavailable" }, { status: 503 });
+  }
+
+  const body = new FormData();
+  body.append("file", file);
+  body.append(
+    "options_json",
+    JSON.stringify({
+      math_inline_delimiters: ["$", "$"],
+      rm_spaces: true,
+    }),
+  );
+
+  try {
+    const response = await fetch("https://api.mathpix.com/v3/text", {
+      method: "POST",
+      headers: { app_id: appId, app_key: appKey },
+      body,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.ok) {
+      const result = await response.json();
+      if (typeof result?.text === "string") {
+        return Response.json({ text: result.text });
+      }
+    }
+  } catch {
+    // Keep provider details and credentials out of client responses.
+  }
+  return Response.json({ error: "Unable to convert image" }, { status: 502 });
 }

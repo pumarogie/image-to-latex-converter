@@ -16,6 +16,7 @@ export function UploadForm() {
   const [isConverting, setIsConverting] = useState(false);
   const [activeTab, setActiveTab] = useState<"preview" | "latex">("preview");
 
+  const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -32,6 +33,7 @@ export function UploadForm() {
 
   const handleConvert = async () => {
     if (!previewUrl) return;
+    setError("");
     setIsConverting(true);
     try {
       if (file === null) {
@@ -44,8 +46,8 @@ export function UploadForm() {
         setLatex(response.text);
         setActiveTab("latex");
       }
-    } catch (error) {
-      console.error("Conversion failed:", error);
+    } catch {
+      setError("Conversion failed. Try again or choose another image.");
     } finally {
       setIsConverting(false);
     }
@@ -53,6 +55,8 @@ export function UploadForm() {
 
   const copyToClipboard = () => navigator.clipboard.writeText(latex);
   const resetForm = () => {
+    setError("");
+    setFile(null);
     setPreviewUrl(null);
     setLatex("");
     setActiveTab("preview");
@@ -85,6 +89,7 @@ export function UploadForm() {
             activeTab={activeTab}
             onTabChange={(value) => setActiveTab(value as "preview" | "latex")}
           />
+          {error && <p role="alert">{error}</p>}
           <ActionButtons
             isConverting={isConverting}
             hasLatex={!!latex}
